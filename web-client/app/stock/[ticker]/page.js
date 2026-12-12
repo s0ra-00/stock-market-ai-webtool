@@ -3,9 +3,12 @@ import StockLoadingSkeleton from "./stockLoadingSkeleton";
 import { getLogoSources, handleLogoError } from "../../utils/stockLogo";
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
-import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { Bell, BookmarkPlus, BrainCircuit, Check, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import Brand from '../../components/Brand';
+import RangeBar from '../../components/RangeBar';
+import ScoreGauge from '../../components/ScoreGauge';
 import { use } from 'react';
 
 export default function StockPage({ params }) {
@@ -73,72 +76,85 @@ export default function StockPage({ params }) {
   };
 
   if (loading) return <StockLoadingSkeleton />;
-  if (!stockData) return <div className="min-h-screen bg-gray-900 text-white p-8">Error loading stock.</div>;
+  if (!stockData) return (
+    <div className="app-shell flex flex-col items-center justify-center gap-6 p-8 text-white">
+      <p>Error loading stock.</p>
+      <Link href="/" className="btn-primary">Back to Dashboard</Link>
+    </div>
+  );
   const logo = getLogoSources(ticker, stockData.companyName);
+  const trend = stockData.aiAnalysis?.predictedTrend || "HOLD";
+  const trendColor = trend === "BUY" ? "text-emerald-400" : trend === "SELL" ? "text-red-400" : "text-yellow-400";
+  const headlines = stockData.aiAnalysis?.analyzedHeadlines || [];
+  const inr = (value) => value.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
-    <div className="min-h-screen bg-gray-900 text-white font-sans p-8">
-      <div className="max-w-5xl mx-auto">
-        
-        {/* Back Button */}
-        <Link href="/" className="inline-flex items-center gap-2 text-gray-400 hover:text-emerald-400 transition-colors mb-6 font-medium">
-          <ArrowLeft size={20} /> Back to Dashboard
-        </Link>
-        
+    <div className="app-shell px-4 py-5 text-white sm:px-8">
+      <div className="mx-auto max-w-6xl">
+
+        <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
+          <Brand />
+          <Link href="/" className="inline-flex items-center gap-2 text-sm font-medium text-gray-400 transition-colors hover:text-emerald-400">
+            <ArrowLeft size={18} /> Back to Dashboard
+          </Link>
+        </div>
+
         {/* Header Section */}
-        <div className="flex justify-between items-start mb-8">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center overflow-hidden border-2 border-gray-700 p-1">
-              <img 
+        <div className="mb-8 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex items-start gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white p-1.5">
+              <img
                 src={logo.primary}
                 alt={`${stockData.companyName} logo`}
-                className="w-full h-full object-contain"
+                className="h-full w-full object-contain"
                 onError={(e) => handleLogoError(e, logo.secondary, logo.fallback)}
               />
             </div>
             <div>
-              <div className="text-gray-400 text-sm font-mono tracking-wider">{stockData.exchange} • {stockData.stockId}</div>
-              <h1 className="text-4xl font-bold text-gray-100">{stockData.companyName}</h1>
-              <div className="text-3xl font-light mt-2 flex items-baseline gap-3">
-                ₹{stockData.currentPrice.toLocaleString('en-IN', {minimumFractionDigits: 2})}
-                <span className="text-sm text-emerald-400 font-medium bg-emerald-900/30 px-2 py-1 rounded">
+              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{stockData.companyName}</h1>
+              <div className="mt-1 font-mono text-sm text-gray-400">{stockData.exchange} · {stockData.stockId}</div>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <span className="font-mono text-4xl tabular-nums sm:text-5xl">₹{inr(stockData.currentPrice)}</span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                   Live
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex gap-3">
-            <button 
-              onClick={handleWatchlist} 
-              className={`flex items-center gap-2 px-4 py-2 border rounded-lg transition-all duration-300 ${
-                isWatching 
-                  ? 'bg-emerald-900/30 border-emerald-500/50 text-emerald-400' 
-                  : 'border-gray-600 hover:bg-gray-800 text-white'
+          <div className="flex flex-wrap gap-3">
+            <button
+              onClick={handleWatchlist}
+              aria-pressed={isWatching}
+              className={`flex items-center gap-2 rounded-xl border px-4 py-2 transition-colors ${
+                isWatching
+                  ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
+                  : 'border-white/15 bg-gray-800/60 hover:border-white/30'
               }`}
             >
-              {isWatching ? <Check size={18} /> : <BookmarkPlus size={18} />} 
+              {isWatching ? <Check size={18} /> : <BookmarkPlus size={18} />}
               {isWatching ? 'Watching' : 'Watchlist'}
             </button>
 
-            <div className={`flex items-center gap-2 bg-gray-800 border transition-all duration-300 ${
-              isAlertSet ? 'border-emerald-500/50 ring-1 ring-emerald-500/50' : 'border-gray-700'
-            } rounded-lg p-1 pr-2`}>
-              <input 
-                type="number" 
-                placeholder="Target Price" 
+            <div className={`flex items-center gap-2 rounded-xl border bg-gray-800/60 p-1 transition-colors ${
+              isAlertSet ? 'border-emerald-500/50 ring-1 ring-emerald-500/50' : 'border-white/15'
+            }`}>
+              <input
+                type="number"
+                aria-label="Target price"
+                placeholder="Target Price"
                 value={goalPrice}
                 onChange={(e) => {
                   setGoalPrice(e.target.value);
-                  setIsAlertSet(false); 
+                  setIsAlertSet(false);
                 }}
-                className="bg-transparent outline-none px-3 w-32 text-sm text-white"
+                className="w-32 bg-transparent px-3 text-sm text-white outline-none"
               />
-              <button 
-                onClick={handleSetAlert} 
-                className={`${
-                  isAlertSet ? 'bg-emerald-500 text-gray-900' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                } p-2 rounded-md transition-colors`}
+              <button
+                onClick={handleSetAlert}
+                aria-label="Set price alert"
+                className="rounded-lg bg-emerald-500 p-2 text-emerald-950 transition-colors hover:bg-emerald-400"
               >
                 {isAlertSet ? <Check size={16} strokeWidth={3} /> : <Bell size={16} />}
               </button>
@@ -146,64 +162,77 @@ export default function StockPage({ params }) {
           </div>
         </div>
 
-        {/* Graph */}
-        <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 mb-8 shadow-2xl h-[400px]">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={chartData}>
-              <defs>
-                <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                </linearGradient>
-              </defs>
-              <XAxis dataKey="date" stroke="#4b5563" tick={{fill: '#9ca3af', fontSize: 12}} minTickGap={30} />
-              <YAxis domain={['auto', 'auto']} stroke="#4b5563" tick={{fill: '#9ca3af', fontSize: 12}} />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', borderRadius: '8px' }}
-                itemStyle={{ color: '#10b981', fontWeight: 'bold' }}
-              />
-              <Area type="monotone" dataKey="price" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorPrice)" />
-            </AreaChart>
-          </ResponsiveContainer>
+        {/* Today's range */}
+        <div className="mb-6">
+          <RangeBar low={stockData.dayLow} high={stockData.dayHigh} price={stockData.currentPrice} />
+          <div className="mt-2 flex justify-between font-mono text-xs tabular-nums text-gray-400">
+            <span>Day low ₹{inr(stockData.dayLow)}</span>
+            <span>Day high ₹{inr(stockData.dayHigh)}</span>
+          </div>
         </div>
 
-        {/* AI Sentiment Integration */}
-        <div className="bg-gray-800 border border-gray-700 rounded-xl p-6 flex items-start gap-4 mb-8">
-          <div className="bg-blue-900/50 p-3 rounded-lg text-blue-400 shrink-0">
-            <BrainCircuit size={28} />
-          </div>
-          <div className="w-full">
-            <h3 className="text-xl font-bold mb-1">AI Sentiment Engine</h3>
-            <p className="text-gray-400 mb-4 text-sm">Our Hybrid ML model combines historical price regression with real-time NLP news analysis.</p>
-            
-            <div className="flex gap-4 mb-5">
-              <span className="bg-gray-700 px-3 py-1.5 rounded-md text-sm shadow-inner">
-                Current Trend: <span className="font-bold text-yellow-400 ml-1">{stockData.aiAnalysis?.predictedTrend || "HOLD"}</span>
-              </span>
-              <span className="bg-gray-700 px-3 py-1.5 rounded-md text-sm shadow-inner">
-                Hybrid Score: <span className="font-bold text-white ml-1">{stockData.aiAnalysis?.sentimentScore || 0}/100</span>
-              </span>
+        <div className="grid gap-6 lg:grid-cols-[1.9fr_1fr]">
+          {/* Graph */}
+          <div className="panel min-w-0 p-4 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-semibold">Closing price</h2>
+              {chartData.length > 0 && (
+                <span className="text-xs text-gray-500">{chartData[0].date} to {chartData[chartData.length - 1].date}</span>
+              )}
             </div>
+            <div className="h-[340px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={chartData}>
+                  <defs>
+                    <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.35}/>
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="rgba(148,163,184,0.12)" />
+                  <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fill: '#9ca3af', fontSize: 12}} minTickGap={30} />
+                  <YAxis domain={['auto', 'auto']} width={52} axisLine={false} tickLine={false} tick={{fill: '#9ca3af', fontSize: 12}} />
+                  <Tooltip
+                    cursor={{ stroke: '#34d399', strokeDasharray: '4 4' }}
+                    contentStyle={{ backgroundColor: '#111827', borderColor: '#374151', borderRadius: '10px' }}
+                    itemStyle={{ color: '#34d399', fontWeight: 'bold' }}
+                  />
+                  <Area type="monotone" dataKey="price" stroke="#34d399" strokeWidth={2.5} fillOpacity={1} fill="url(#colorPrice)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
 
-            {/*Live News Feed*/}
-            {stockData.aiAnalysis?.analyzedHeadlines && stockData.aiAnalysis.analyzedHeadlines.length > 0 && (
-              <div className="pt-4 border-t border-gray-700/70">
-                <h4 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-                  Live Sources Analyzed
-                </h4>
-                <ul className="space-y-2.5">
-                  {stockData.aiAnalysis.analyzedHeadlines.map((headline, idx) => (
-                    <li key={idx} className="text-sm text-gray-300 flex items-start gap-3 leading-snug">
-                      <span className="text-blue-500 mt-0.5 text-xs">■</span>
-                      {headline}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+          {/* AI score */}
+          <div className="panel flex flex-col items-center p-6 text-center">
+            <h2 className="mb-5 flex items-center gap-2 self-start font-semibold">
+              <BrainCircuit size={20} className="text-blue-400" /> AI Sentiment Engine
+            </h2>
+            <ScoreGauge score={stockData.aiAnalysis?.sentimentScore} />
+            <div className="mt-5 text-sm text-gray-400">
+              Current trend
+              <div className={`text-3xl font-semibold ${trendColor}`}>{trend}</div>
+            </div>
+            <p className="mt-4 text-sm text-gray-500">
+              Our Hybrid ML model combines historical price regression with real-time NLP news analysis.
+            </p>
           </div>
         </div>
 
+        {/* Live News Feed */}
+        {headlines.length > 0 && (
+          <div className="panel my-6 p-6">
+            <h2 className="mb-2 font-semibold">Live sources analyzed</h2>
+            <ul className="divide-y divide-white/5">
+              {headlines.map((headline, idx) => (
+                <li key={idx} className="flex items-start gap-3 py-3 text-sm leading-relaxed text-gray-300">
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400" />
+                  {headline}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   );
