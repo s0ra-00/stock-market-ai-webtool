@@ -1,15 +1,12 @@
 "use client";
+import StockLoadingSkeleton from "./stockLoadingSkeleton";
+import { getLogoSources, handleLogoError } from "../../utils/stockLogo";
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { Bell, BookmarkPlus, BrainCircuit, Check, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { use } from 'react';
-
-const getDomain = (ticker) => {
-  const map = { 'RELIANCE.NS': 'ril.com', 'TCS.NS': 'tcs.com', 'HDFCBANK.NS': 'hdfcbank.com', 'TATAMOTORS.NS': 'tatamotors.com' };
-  return map[ticker] || 'example.com'; 
-};
 
 export default function StockPage({ params }) {
   const unwrappedParams = use(params);
@@ -75,8 +72,9 @@ export default function StockPage({ params }) {
     setIsAlertSet(true); 
   };
 
-  if (loading) return <div className="min-h-screen bg-gray-900 text-white flex items-center justify-center">Loading market data...</div>;
+  if (loading) return <StockLoadingSkeleton />;
   if (!stockData) return <div className="min-h-screen bg-gray-900 text-white p-8">Error loading stock.</div>;
+  const logo = getLogoSources(ticker, stockData.companyName);
 
   return (
     <div className="min-h-screen bg-gray-900 text-white font-sans p-8">
@@ -92,10 +90,10 @@ export default function StockPage({ params }) {
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center overflow-hidden border-2 border-gray-700 p-1">
               <img 
-                 src={`https://www.google.com/s2/favicons?domain=${getDomain(ticker)}&sz=128`} 
-                 alt="logo" 
-                 className="w-full h-full object-contain"
-                 onError={(e) => { e.target.onerror = null; e.target.src = `https://ui-avatars.com/api/?name=${stockData.companyName}&background=059669&color=fff`; }}
+                src={logo.primary}
+                alt={`${stockData.companyName} logo`}
+                className="w-full h-full object-contain"
+                onError={(e) => handleLogoError(e, logo.secondary, logo.fallback)}
               />
             </div>
             <div>

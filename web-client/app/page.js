@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search, Globe } from 'lucide-react';
 import { useSession, signOut } from 'next-auth/react';
+import { getLogoSources, handleLogoError } from "./utils/stockLogo";
 
 const STOCK_DIRECTORY = [
   { symbol: 'HDFCBANK.NS', name: 'HDFC Bank', domain: 'hdfcbank.com' },
@@ -84,6 +85,8 @@ export default function Home() {
   const [indices, setIndices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [liveResults, setLiveResults] = useState([]);
+  const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
     const fetchMarketData = async () => {
@@ -118,12 +121,44 @@ export default function Home() {
     fetchMarketData();
   }, []);
 
-  const searchResults = STOCK_DIRECTORY.filter(stock => 
-    searchQuery && (
-      stock.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-      stock.symbol.toLowerCase().includes(searchQuery.toLowerCase())
-    )
-  ).slice(0, 6);
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setLiveResults([]);
+      setIsSearching(false);
+      return;
+    }
+
+    setIsSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search-stocks?q=${encodeURIComponent(trimmed)}`);
+        const data = await res.json();
+        setLiveResults(data.results || []);
+      } catch (err) {
+        console.error("Search fetch failed:", err);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const localMatches = STOCK_DIRECTORY.filter(
+    (stock) =>
+      searchQuery &&
+      (stock.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        stock.symbol.toLowerCase().includes(searchQuery.toLowerCase()))
+  );
+
+  const mergedResults = [...localMatches];
+  for (const item of liveResults) {
+    if (!mergedResults.some((existing) => existing.symbol === item.symbol)) {
+      mergedResults.push(item);
+    }
+  }
+  const searchResults = mergedResults.slice(0, 7);
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && searchQuery.trim() !== '') {
@@ -147,7 +182,7 @@ export default function Home() {
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors" size={18} />
             <input 
               type="text" 
-              placeholder="Search stocks by name or ticker (e.g. Zomato, Reliance)" 
+              placeholder="Search stocks by name or ticker (e.g. Eternal, Swiggy, Reliance)" 
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -155,26 +190,46 @@ export default function Home() {
             />
           </div>
 
-          {searchResults.length > 0 && (
+          {(searchResults.length > 0 || (isSearching && searchQuery.trim().length >= 2)) && (
             <div className="absolute w-full mt-2 bg-gray-800 border border-gray-700 rounded-xl shadow-2xl overflow-hidden z-50">
-              {searchResults.map(result => (
-                <Link href={`/stock/${result.symbol}`} key={result.symbol}>
-                  <div className="flex items-center gap-3 p-3 hover:bg-gray-700 transition-colors cursor-pointer border-b border-gray-700/50 last:border-0">
-                    <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center overflow-hidden p-0.5 shrink-0">
-                      <img 
-                         src={`https://www.google.com/s2/favicons?domain=${result.domain}&sz=64`} 
-                         alt="logo" 
-                         className="w-full h-full object-contain"
-                         onError={(e) => { e.target.style.display = 'none'; }}
-                      />
+              {isSearching && searchResults.length === 0 && (
+                <div className="p-3 text-xs text-gray-400 animate-pulse">
+                  Searching NSE, BSE &amp; global markets...
+                </div>
+              )}
+              {searchResults.map((result) => {
+                const logo = getLogoSources(result.symbol, result.name, result.domain);
+
+                return (
+                  <Link href={`/stock/${result.symbol}`} key={result.symbol}>
+                    <div className="flex items-center justify-between gap-3 p-3 hover:bg-gray-700 transition-colors cursor-pointer border-b border-gray-700/50 last:border-0">
+                      <div className="flex items-center gap-3 overflow-hidden">
+                        <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center overflow-hidden p-0.5 shrink-0">
+                          <img
+                            src={logo.primary}
+                            alt={`${result.name} logo`}
+                            className="w-full h-full object-contain"
+                            onError={(e) => handleLogoError(e, logo.secondary, logo.fallback)}
+                          />
+                        </div>
+                        <div className="overflow-hidden">
+                          <div className="font-semibold text-sm text-gray-100 truncate">
+                            {result.name}
+                          </div>
+                          <div className="text-xs text-gray-400 font-mono">
+                            {result.symbol}
+                          </div>
+                        </div>
+                      </div>
+                      {result.exchange && (
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-gray-900 text-gray-400 border border-gray-700 shrink-0">
+                          {result.exchange}
+                        </span>
+                      )}
                     </div>
-                    <div className="overflow-hidden">
-                      <div className="font-semibold text-sm text-gray-100 truncate">{result.name}</div>
-                      <div className="text-xs text-gray-400 font-mono">{result.symbol}</div>
-                    </div>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
           )}
         </div>
@@ -251,7 +306,7 @@ export default function Home() {
             <div className="max-h-[600px] overflow-y-auto scrollbar-thin scrollbar-thumb-gray-600 scrollbar-track-transparent">
                {stocks.map(stock => {
                   const localStockInfo = STOCK_DIRECTORY.find(s => s.symbol === stock.stockId);
-                  const domain = localStockInfo ? localStockInfo.domain : 'example.com';
+                  const logo = getLogoSources(stock.stockId, stock.companyName, localStockInfo?.domain);
                   
                   return (
                     <Link href={`/stock/${stock.stockId}`} key={stock.stockId}>
@@ -259,13 +314,10 @@ export default function Home() {
                           <div className="flex items-center gap-4 overflow-hidden">
                              <div className="w-10 h-10 rounded-full bg-white flex-shrink-0 overflow-hidden border border-gray-600 flex items-center justify-center p-1">
                                <img 
-                                 src={`https://www.google.com/s2/favicons?domain=${domain}&sz=128`} 
+                                 src={logo.primary} 
                                  alt={`${stock.companyName} logo`}
                                  className="w-full h-full object-contain"
-                                 onError={(e) => { 
-                                   e.target.onerror = null; 
-                                   e.target.src = `https://ui-avatars.com/api/?name=${stock.companyName}&background=059669&color=fff&size=64&bold=true`;
-                                 }}
+                                 onError={(e) => handleLogoError(e, logo.secondary, logo.fallback)}
                                />
                              </div>
                              <div className="min-w-0">
@@ -294,6 +346,19 @@ export default function Home() {
             </div>
           </div>
         )}
+
+        {/* Attribution Footer */}
+        <footer className="mt-10 pt-4 border-t border-gray-800/80 text-center text-xs text-gray-500">
+          Market data via Yahoo Finance •{" "}
+          <a
+            href="https://elbstream.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-gray-300 underline underline-offset-2 transition-colors"
+          >
+            Logos by Elbstream
+          </a>
+        </footer>
       </div>
     </div>
   );
